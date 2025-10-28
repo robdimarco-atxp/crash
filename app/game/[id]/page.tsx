@@ -125,12 +125,14 @@ export default function GamePage() {
       if (response.ok) {
         const data = await response.json()
         setGame(data)
+        return data
       }
     } catch (error) {
       console.error("Error fetching game:", error)
     } finally {
       setLoading(false)
     }
+    return null
   }
 
   const handleStartGame = async () => {
@@ -215,19 +217,21 @@ export default function GamePage() {
             })
             await fetchGame()
           } else if (data.status === "next_question") {
-            // Move to next question
-            await fetchGame()
-            const nextQuestion = game.questions[data.questionIndex]
-            if (nextQuestion && socket) {
-              setHasAnswered(false)
-              setCurrentAnswer("")
-              setRevealedAnswers(null)
-              socket.emit("show-question", {
-                gameId: game.id,
-                questionNumber: data.questionIndex,
-                question: nextQuestion.question,
-              })
-              socket.emit("start-timer", { gameId: game.id, duration: 15 })
+            // Move to next question and get updated game state
+            const updatedGame = await fetchGame()
+            if (updatedGame) {
+              const nextQuestion = updatedGame.questions[data.questionIndex]
+              if (nextQuestion && socket) {
+                setHasAnswered(false)
+                setCurrentAnswer("")
+                setRevealedAnswers(null)
+                socket.emit("show-question", {
+                  gameId: updatedGame.id,
+                  questionNumber: data.questionIndex,
+                  question: nextQuestion.question,
+                })
+                socket.emit("start-timer", { gameId: updatedGame.id, duration: 15 })
+              }
             }
           }
         }, 5000)
