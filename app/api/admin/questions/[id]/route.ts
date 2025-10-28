@@ -94,7 +94,7 @@ export async function PUT(
   }
 }
 
-// DELETE question
+// DELETE question (soft delete)
 export async function DELETE(
   request: Request,
   { params }: { params: { id: string } }
@@ -108,8 +108,11 @@ export async function DELETE(
       )
     }
 
-    await prisma.question.delete({
+    // Soft delete by setting isActive to false
+    // This preserves the question for existing games while hiding it from new games
+    await prisma.question.update({
       where: { id: params.id },
+      data: { isActive: false },
     })
 
     return NextResponse.json({ success: true })

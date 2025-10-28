@@ -106,16 +106,18 @@ export default function GamePage() {
   }, [socket, game?.id])
 
   useEffect(() => {
+    const isGameCreator = session?.user?.id === (game as any)?.createdById
+
     if (timeLeft !== null && timeLeft > 0) {
       const timer = setTimeout(() => {
         setTimeLeft(timeLeft - 1)
       }, 1000)
       return () => clearTimeout(timer)
-    } else if (timeLeft === 0 && isCreator && game?.status === "in_progress") {
+    } else if (timeLeft === 0 && isGameCreator && game?.status === "in_progress") {
       // Timer expired - host advances to next question
       handleAdvanceQuestion()
     }
-  }, [timeLeft, isCreator, game?.status])
+  }, [timeLeft, session?.user?.id, game?.status])
 
   const fetchGame = async () => {
     try {

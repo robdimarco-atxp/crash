@@ -30,11 +30,14 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const category = searchParams.get("category")
     const difficulty = searchParams.get("difficulty")
+    const includeInactive = searchParams.get("includeInactive") === "true"
 
     const questions = await prisma.question.findMany({
       where: {
         ...(category && { category }),
         ...(difficulty && { difficulty }),
+        // By default, only show active questions
+        ...(!includeInactive && { isActive: true }),
       },
       orderBy: {
         createdAt: "desc",

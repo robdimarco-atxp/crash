@@ -23,6 +23,7 @@ export default function AdminPage() {
   const [questions, setQuestions] = useState<Question[]>([])
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
+  const [showInactive, setShowInactive] = useState(false)
 
   // Form state
   const [newQuestion, setNewQuestion] = useState({
@@ -38,11 +39,12 @@ export default function AdminPage() {
     } else if (status === "authenticated") {
       fetchQuestions()
     }
-  }, [status, router])
+  }, [status, router, showInactive])
 
   const fetchQuestions = async () => {
     try {
-      const response = await fetch("/api/admin/questions")
+      const url = `/api/admin/questions${showInactive ? "?includeInactive=true" : ""}`
+      const response = await fetch(url)
       if (response.ok) {
         const data = await response.json()
         setQuestions(data)
@@ -133,6 +135,22 @@ export default function AdminPage() {
       }
     } catch (error) {
       console.error("Error deleting question:", error)
+    }
+  }
+
+  const handleRestoreQuestion = async (id: string) => {
+    try {
+      const response = await fetch(`/api/admin/questions/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: true }),
+      })
+
+      if (response.ok) {
+        fetchQuestions()
+      }
+    } catch (error) {
+      console.error("Error restoring question:", error)
     }
   }
 
@@ -229,14 +247,27 @@ export default function AdminPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Questions ({questions.length})</CardTitle>
+          <div className="flex justify-between items-center">
+            <CardTitle>Questions ({questions.length})</CardTitle>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={showInactive}
+                onChange={(e) => setShowInactive(e.target.checked)}
+                className="rounded"
+              />
+              Show inactive questions
+            </label>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             {questions.map((q) => (
               <div
                 key={q.id}
-                className="border rounded-lg p-4 hover:bg-accent transition"
+                className={`border rounded-lg p-4 hover:bg-accent transition ${
+                  !q.isActive ? "opacity-60 bg-gray-50" : ""
+                }`}
               >
                 <div className="flex justify-between items-start">
                   <div className="flex-1">
@@ -266,13 +297,23 @@ export default function AdminPage() {
                       </span>
                     </div>
                   </div>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => handleDeleteQuestion(q.id)}
-                  >
-                    Delete
-                  </Button>
+                  {q.isActive ? (
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => handleDeleteQuestion(q.id)}
+                    >
+                      Delete
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => handleRestoreQuestion(q.id)}
+                    >
+                      Restore
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}
