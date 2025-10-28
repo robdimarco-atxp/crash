@@ -208,45 +208,35 @@ export default function GamePage() {
         const data = await response.json()
         console.log("Advance response:", data)
 
-        // Emit reveal phase with scores
-        socket.emit("reveal-answers", {
-          gameId: game.id,
-          answers: data.scores,
-          scores: data.scores,
-        })
-
-        // Wait 5 seconds to show results
-        setTimeout(async () => {
-          if (data.status === "completed") {
-            // Game complete
-            console.log("Game completed!")
-            socket.emit("game-complete", {
-              gameId: game.id,
-              finalScores: data.scores,
-            })
-            await fetchGame()
-            setIsAdvancing(false)
-          } else if (data.status === "next_question") {
-            // Move to next question and get updated game state
-            console.log(`Moving to question ${data.questionIndex + 1}`)
-            const updatedGame = await fetchGame()
-            if (updatedGame) {
-              const nextQuestion = updatedGame.questions[data.questionIndex]
-              if (nextQuestion && socket) {
-                setHasAnswered(false)
-                setCurrentAnswer("")
-                setRevealedAnswers(null)
-                socket.emit("show-question", {
-                  gameId: updatedGame.id,
-                  questionNumber: data.questionIndex,
-                  question: nextQuestion.question,
-                })
-                socket.emit("start-timer", { gameId: updatedGame.id, duration: 15 })
-              }
+        if (data.status === "completed") {
+          // Game complete - show final results
+          console.log("Game completed!")
+          socket.emit("game-complete", {
+            gameId: game.id,
+            finalScores: data.scores,
+          })
+          await fetchGame()
+          setIsAdvancing(false)
+        } else if (data.status === "next_question") {
+          // Move directly to next question without showing results
+          console.log(`Moving to question ${data.questionIndex + 1}`)
+          const updatedGame = await fetchGame()
+          if (updatedGame) {
+            const nextQuestion = updatedGame.questions[data.questionIndex]
+            if (nextQuestion && socket) {
+              setHasAnswered(false)
+              setCurrentAnswer("")
+              setRevealedAnswers(null)
+              socket.emit("show-question", {
+                gameId: updatedGame.id,
+                questionNumber: data.questionIndex,
+                question: nextQuestion.question,
+              })
+              socket.emit("start-timer", { gameId: updatedGame.id, duration: 15 })
             }
-            setIsAdvancing(false)
           }
-        }, 5000)
+          setIsAdvancing(false)
+        }
       }
     } catch (error) {
       console.error("Error advancing question:", error)
