@@ -142,7 +142,12 @@ export default function AdminPage() {
 
   return (
     <div className="container mx-auto p-8">
-      <h1 className="text-4xl font-bold mb-8">Admin Dashboard</h1>
+      <div className="flex justify-between items-center mb-8">
+        <h1 className="text-4xl font-bold">Admin Dashboard</h1>
+        <Button onClick={() => router.push("/admin/games")}>
+          Manage Games
+        </Button>
+      </div>
 
       <Card className="mb-8">
         <CardHeader>

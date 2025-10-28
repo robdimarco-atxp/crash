@@ -40,7 +40,7 @@ export async function POST(
       )
     }
 
-    if (game.status !== "waiting") {
+    if (game.status !== "waiting" && game.status !== "pending") {
       return NextResponse.json(
         { error: "Game has already started" },
         { status: 400 }

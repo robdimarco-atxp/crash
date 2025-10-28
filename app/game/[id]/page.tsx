@@ -223,13 +223,13 @@ export default function GamePage() {
               </div>
             </div>
 
-            {game.status === "waiting" && isCreator && (
+            {(game.status === "waiting" || game.status === "pending") && isCreator && (
               <Button onClick={handleStartGame} className="w-full">
                 Start Game
               </Button>
             )}
 
-            {game.status === "waiting" && !isCreator && (
+            {(game.status === "waiting" || game.status === "pending") && !isCreator && (
               <div className="text-center text-muted-foreground">
                 Waiting for host to start the game...
               </div>

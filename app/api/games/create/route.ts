@@ -30,6 +30,7 @@ export async function POST(request: Request) {
     const game = await prisma.game.create({
       data: {
         code,
+        status: "pending",
         createdById: session.user.id,
         questions: {
           create: questionIds.map((questionId, index) => ({
