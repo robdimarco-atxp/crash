@@ -1,0 +1,343 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { useSession } from "next-auth/react"
+import { useParams, useRouter } from "next/navigation"
+import { useSocket } from "@/lib/socket"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+
+interface Game {
+  id: string
+  code: string
+  status: string
+  currentQuestion: number
+  players: Array<{
+    id: string
+    displayName: string
+    score: number
+  }>
+  questions: Array<{
+    id: string
+    order: number
+    question: {
+      id: string
+      question: string
+      correctAnswers: string[]
+    }
+  }>
+}
+
+export default function GamePage() {
+  const params = useParams()
+  const router = useRouter()
+  const { data: session } = useSession()
+  const { socket, isConnected } = useSocket()
+
+  const [game, setGame] = useState<Game | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [currentAnswer, setCurrentAnswer] = useState("")
+  const [hasAnswered, setHasAnswered] = useState(false)
+  const [timeLeft, setTimeLeft] = useState<number | null>(null)
+  const [revealedAnswers, setRevealedAnswers] = useState<any>(null)
+
+  useEffect(() => {
+    if (session) {
+      fetchGame()
+    }
+  }, [session])
+
+  useEffect(() => {
+    if (socket && game) {
+      socket.emit("join-game", game.id)
+
+      socket.on("game-started", () => {
+        fetchGame()
+      })
+
+      socket.on("player-joined", () => {
+        fetchGame()
+      })
+
+      socket.on("question-revealed", ({ questionNumber, question }) => {
+        setHasAnswered(false)
+        setCurrentAnswer("")
+        fetchGame()
+      })
+
+      socket.on("timer-started", ({ duration }) => {
+        setTimeLeft(duration)
+      })
+
+      socket.on("time-expired", () => {
+        setTimeLeft(0)
+      })
+
+      socket.on("reveal-phase-started", () => {
+        fetchGame()
+      })
+
+      socket.on("answers-revealed", ({ answers, scores }) => {
+        setRevealedAnswers({ answers, scores })
+      })
+
+      socket.on("game-ended", ({ finalScores }) => {
+        fetchGame()
+      })
+
+      return () => {
+        socket.emit("leave-game", game.id)
+        socket.off("game-started")
+        socket.off("player-joined")
+        socket.off("question-revealed")
+        socket.off("timer-started")
+        socket.off("time-expired")
+        socket.off("reveal-phase-started")
+        socket.off("answers-revealed")
+        socket.off("game-ended")
+      }
+    }
+  }, [socket, game])
+
+  useEffect(() => {
+    if (timeLeft !== null && timeLeft > 0) {
+      const timer = setTimeout(() => {
+        setTimeLeft(timeLeft - 1)
+      }, 1000)
+      return () => clearTimeout(timer)
+    }
+  }, [timeLeft])
+
+  const fetchGame = async () => {
+    try {
+      const response = await fetch(`/api/games/${params.id}`)
+      if (response.ok) {
+        const data = await response.json()
+        setGame(data)
+      }
+    } catch (error) {
+      console.error("Error fetching game:", error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleStartGame = async () => {
+    try {
+      const response = await fetch(`/api/games/${params.id}/start`, {
+        method: "POST",
+      })
+      if (response.ok && socket) {
+        socket.emit("start-game", game?.id)
+        // Show first question
+        if (game?.questions[0]) {
+          socket.emit("show-question", {
+            gameId: game.id,
+            questionNumber: 0,
+            question: game.questions[0].question,
+          })
+          socket.emit("start-timer", { gameId: game.id, duration: 15 })
+        }
+      }
+    } catch (error) {
+      console.error("Error starting game:", error)
+    }
+  }
+
+  const handleSubmitAnswer = async () => {
+    if (!currentAnswer.trim() || !game) return
+
+    const currentQuestion = game.questions[game.currentQuestion]
+    if (!currentQuestion) return
+
+    try {
+      const response = await fetch(`/api/games/${game.id}/submit-answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          gameQuestionId: currentQuestion.id,
+          answer: currentAnswer,
+        }),
+      })
+
+      if (response.ok && socket) {
+        setHasAnswered(true)
+        const currentPlayer = game.players.find(
+          (p) => p.id === session?.user?.id
+        )
+        socket.emit("answer-submitted", {
+          gameId: game.id,
+          playerId: session?.user?.id,
+          playerName: currentPlayer?.displayName || "Player",
+        })
+      }
+    } catch (error) {
+      console.error("Error submitting answer:", error)
+    }
+  }
+
+  if (loading) {
+    return <div className="p-8">Loading...</div>
+  }
+
+  if (!game) {
+    return <div className="p-8">Game not found</div>
+  }
+
+  const isCreator = session?.user?.id === (game as any).createdById
+  const currentQuestion =
+    game.questions[game.currentQuestion]?.question
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 p-8">
+      <div className="max-w-4xl mx-auto">
+        <Card className="mb-6">
+          <CardHeader>
+            <div className="flex justify-between items-center">
+              <CardTitle className="text-2xl">Game Code: {game.code}</CardTitle>
+              <div className="text-sm">
+                <span className={isConnected ? "text-green-600" : "text-red-600"}>
+                  {isConnected ? "● Connected" : "● Disconnected"}
+                </span>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="mb-4">
+              <h3 className="font-semibold mb-2">Players ({game.players.length})</h3>
+              <div className="flex flex-wrap gap-2">
+                {game.players.map((player) => (
+                  <div
+                    key={player.id}
+                    className="px-3 py-2 bg-blue-100 rounded-lg"
+                  >
+                    {player.displayName} - {player.score} pts
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {game.status === "waiting" && isCreator && (
+              <Button onClick={handleStartGame} className="w-full">
+                Start Game
+              </Button>
+            )}
+
+            {game.status === "waiting" && !isCreator && (
+              <div className="text-center text-muted-foreground">
+                Waiting for host to start the game...
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {game.status === "in_progress" && currentQuestion && (
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                Question {game.currentQuestion + 1} of {game.questions.length}
+              </CardTitle>
+              {timeLeft !== null && (
+                <div className="text-2xl font-bold text-center mt-4">
+                  {timeLeft}s
+                </div>
+              )}
+            </CardHeader>
+            <CardContent>
+              <div className="text-xl mb-6 text-center">
+                {currentQuestion.question}
+              </div>
+
+              {!hasAnswered ? (
+                <div className="space-y-4">
+                  <Input
+                    value={currentAnswer}
+                    onChange={(e) => setCurrentAnswer(e.target.value)}
+                    placeholder="Your answer..."
+                    onKeyPress={(e) => {
+                      if (e.key === "Enter") handleSubmitAnswer()
+                    }}
+                  />
+                  <Button
+                    onClick={handleSubmitAnswer}
+                    className="w-full"
+                    disabled={!currentAnswer.trim()}
+                  >
+                    Submit Answer
+                  </Button>
+                </div>
+              ) : (
+                <div className="text-center text-green-600 font-semibold">
+                  Answer submitted! Waiting for other players...
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {game.status === "reveal_phase" && revealedAnswers && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Results</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {revealedAnswers.scores.map((score: any) => (
+                  <div
+                    key={score.playerId}
+                    className="p-4 border rounded-lg"
+                  >
+                    <div className="font-semibold">{score.playerName}</div>
+                    <div>Answer: {score.answer}</div>
+                    <div
+                      className={
+                        score.isCorrect ? "text-green-600" : "text-red-600"
+                      }
+                    >
+                      {score.isCorrect ? "✓ Correct" : "✗ Incorrect"} -{" "}
+                      {score.points} points
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {game.status === "completed" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-center text-3xl">
+                Game Over!
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {[...game.players]
+                  .sort((a, b) => a.score - b.score)
+                  .map((player, index) => (
+                    <div
+                      key={player.id}
+                      className={`p-4 rounded-lg ${
+                        index === 0
+                          ? "bg-yellow-100 border-2 border-yellow-400"
+                          : "bg-gray-100"
+                      }`}
+                    >
+                      <div className="flex justify-between items-center">
+                        <span className="font-semibold">
+                          {index + 1}. {player.displayName}
+                        </span>
+                        <span className="text-xl">{player.score} points</span>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  )
+}
