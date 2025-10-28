@@ -111,8 +111,11 @@ export default function GamePage() {
         setTimeLeft(timeLeft - 1)
       }, 1000)
       return () => clearTimeout(timer)
+    } else if (timeLeft === 0 && isCreator && game?.status === "in_progress") {
+      // Timer expired - host advances to next question
+      handleAdvanceQuestion()
     }
-  }, [timeLeft])
+  }, [timeLeft, isCreator, game?.status])
 
   const fetchGame = async () => {
     try {
@@ -179,6 +182,56 @@ export default function GamePage() {
       }
     } catch (error) {
       console.error("Error submitting answer:", error)
+    }
+  }
+
+  const handleAdvanceQuestion = async () => {
+    if (!game) return
+
+    try {
+      const response = await fetch(`/api/games/${game.id}/advance`, {
+        method: "POST",
+      })
+
+      if (response.ok && socket) {
+        const data = await response.json()
+
+        // Emit reveal phase with scores
+        socket.emit("reveal-answers", {
+          gameId: game.id,
+          answers: data.scores,
+          scores: data.scores,
+        })
+
+        // Wait 5 seconds to show results
+        setTimeout(async () => {
+          if (data.status === "completed") {
+            // Game complete
+            socket.emit("game-complete", {
+              gameId: game.id,
+              finalScores: data.scores,
+            })
+            await fetchGame()
+          } else if (data.status === "next_question") {
+            // Move to next question
+            await fetchGame()
+            const nextQuestion = game.questions[data.questionIndex]
+            if (nextQuestion && socket) {
+              setHasAnswered(false)
+              setCurrentAnswer("")
+              setRevealedAnswers(null)
+              socket.emit("show-question", {
+                gameId: game.id,
+                questionNumber: data.questionIndex,
+                question: nextQuestion.question,
+              })
+              socket.emit("start-timer", { gameId: game.id, duration: 15 })
+            }
+          }
+        }, 5000)
+      }
+    } catch (error) {
+      console.error("Error advancing question:", error)
     }
   }
 
@@ -281,27 +334,36 @@ export default function GamePage() {
           </Card>
         )}
 
-        {game.status === "reveal_phase" && revealedAnswers && (
+        {revealedAnswers && (
           <Card>
             <CardHeader>
-              <CardTitle>Results</CardTitle>
+              <CardTitle>Question Results</CardTitle>
+              <CardDescription>Next question in a moment...</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {revealedAnswers.scores.map((score: any) => (
                   <div
                     key={score.playerId}
                     className="p-4 border rounded-lg"
                   >
-                    <div className="font-semibold">{score.playerName}</div>
-                    <div>Answer: {score.answer}</div>
-                    <div
-                      className={
-                        score.isCorrect ? "text-green-600" : "text-red-600"
-                      }
-                    >
-                      {score.isCorrect ? "✓ Correct" : "✗ Incorrect"} -{" "}
-                      {score.points} points
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <div className="font-semibold">{score.playerName}</div>
+                        <div className="text-sm">
+                          Answer: {score.answer || "(no answer)"}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div
+                          className={`font-semibold ${
+                            score.isCorrect ? "text-green-600" : "text-red-600"
+                          }`}
+                        >
+                          {score.isCorrect ? "✓ Correct" : "✗ Wrong"}
+                        </div>
+                        <div className="text-lg font-bold">{score.points} pts</div>
+                      </div>
                     </div>
                   </div>
                 ))}
