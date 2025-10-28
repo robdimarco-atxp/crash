@@ -41,6 +41,7 @@ export default function GamePage() {
   const [hasAnswered, setHasAnswered] = useState(false)
   const [timeLeft, setTimeLeft] = useState<number | null>(null)
   const [revealedAnswers, setRevealedAnswers] = useState<any>(null)
+  const [isAdvancing, setIsAdvancing] = useState(false)
   const hasJoinedRoom = useRef(false)
 
   useEffect(() => {
@@ -190,7 +191,13 @@ export default function GamePage() {
   }
 
   const handleAdvanceQuestion = async () => {
-    if (!game) return
+    if (!game || isAdvancing) {
+      console.log("Skipping advance - already advancing or no game")
+      return
+    }
+
+    console.log(`Advancing from question ${game.currentQuestion + 1} of ${game.questions.length}`)
+    setIsAdvancing(true)
 
     try {
       const response = await fetch(`/api/games/${game.id}/advance`, {
@@ -199,6 +206,7 @@ export default function GamePage() {
 
       if (response.ok && socket) {
         const data = await response.json()
+        console.log("Advance response:", data)
 
         // Emit reveal phase with scores
         socket.emit("reveal-answers", {
@@ -211,13 +219,16 @@ export default function GamePage() {
         setTimeout(async () => {
           if (data.status === "completed") {
             // Game complete
+            console.log("Game completed!")
             socket.emit("game-complete", {
               gameId: game.id,
               finalScores: data.scores,
             })
             await fetchGame()
+            setIsAdvancing(false)
           } else if (data.status === "next_question") {
             // Move to next question and get updated game state
+            console.log(`Moving to question ${data.questionIndex + 1}`)
             const updatedGame = await fetchGame()
             if (updatedGame) {
               const nextQuestion = updatedGame.questions[data.questionIndex]
@@ -233,11 +244,13 @@ export default function GamePage() {
                 socket.emit("start-timer", { gameId: updatedGame.id, duration: 15 })
               }
             }
+            setIsAdvancing(false)
           }
         }, 5000)
       }
     } catch (error) {
       console.error("Error advancing question:", error)
+      setIsAdvancing(false)
     }
   }
 
@@ -342,8 +355,9 @@ export default function GamePage() {
                       onClick={handleAdvanceQuestion}
                       className="w-full"
                       variant="secondary"
+                      disabled={isAdvancing}
                     >
-                      Continue to Next Question
+                      {isAdvancing ? "Advancing..." : "Continue to Next Question"}
                     </Button>
                   )}
                 </div>
@@ -391,36 +405,97 @@ export default function GamePage() {
         )}
 
         {game.status === "completed" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-center text-3xl">
-                Game Over!
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                {[...game.players]
-                  .sort((a, b) => a.score - b.score)
-                  .map((player, index) => (
-                    <div
-                      key={player.id}
-                      className={`p-4 rounded-lg ${
-                        index === 0
-                          ? "bg-yellow-100 border-2 border-yellow-400"
-                          : "bg-gray-100"
-                      }`}
-                    >
-                      <div className="flex justify-between items-center">
-                        <span className="font-semibold">
-                          {index + 1}. {player.displayName}
-                        </span>
-                        <span className="text-xl">{player.score} points</span>
+          <>
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle className="text-center text-3xl">
+                  Game Over!
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {[...game.players]
+                    .sort((a, b) => a.score - b.score)
+                    .map((player, index) => (
+                      <div
+                        key={player.id}
+                        className={`p-4 rounded-lg ${
+                          index === 0
+                            ? "bg-yellow-100 border-2 border-yellow-400"
+                            : "bg-gray-100"
+                        }`}
+                      >
+                        <div className="flex justify-between items-center">
+                          <span className="font-semibold">
+                            {index + 1}. {player.displayName}
+                          </span>
+                          <span className="text-xl">{player.score} points</span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-              </div>
-            </CardContent>
-          </Card>
+                    ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Question Review</CardTitle>
+                <CardDescription>See how everyone answered each question</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-6">
+                  {game.questions.map((gameQuestion, index) => {
+                    // Get all answers for this question
+                    const questionAnswers = game.players.map((player) => {
+                      const answer = (player as any).answers?.find(
+                        (a: any) => a.gameQuestionId === gameQuestion.id
+                      )
+                      return {
+                        playerName: player.displayName,
+                        answer: answer?.answer || "(no answer)",
+                        isCorrect: answer?.isCorrect || false,
+                        points: answer?.points || 0,
+                      }
+                    })
+
+                    return (
+                      <div key={gameQuestion.id} className="border rounded-lg p-4">
+                        <h3 className="font-semibold text-lg mb-3">
+                          Question {index + 1}: {gameQuestion.question.question}
+                        </h3>
+                        <div className="text-sm text-muted-foreground mb-4">
+                          Correct answers: {gameQuestion.question.correctAnswers.join(", ")}
+                        </div>
+                        <div className="space-y-2">
+                          {questionAnswers.map((qa, i) => (
+                            <div
+                              key={i}
+                              className="flex justify-between items-center p-3 bg-gray-50 rounded"
+                            >
+                              <div>
+                                <div className="font-medium">{qa.playerName}</div>
+                                <div className="text-sm">{qa.answer}</div>
+                              </div>
+                              <div className="text-right">
+                                <div
+                                  className={`text-sm font-semibold ${
+                                    qa.isCorrect ? "text-green-600" : "text-red-600"
+                                  }`}
+                                >
+                                  {qa.isCorrect ? "✓ Correct" : "✗ Wrong"}
+                                </div>
+                                <div className="text-lg font-bold">{qa.points} pts</div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          </>
         )}
       </div>
     </div>
