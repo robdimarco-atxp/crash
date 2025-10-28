@@ -333,8 +333,19 @@ export default function GamePage() {
                   </Button>
                 </div>
               ) : (
-                <div className="text-center text-green-600 font-semibold">
-                  Answer submitted! Waiting for other players...
+                <div className="space-y-4">
+                  <div className="text-center text-green-600 font-semibold">
+                    Answer submitted! Waiting for other players...
+                  </div>
+                  {isCreator && (
+                    <Button
+                      onClick={handleAdvanceQuestion}
+                      className="w-full"
+                      variant="secondary"
+                    >
+                      Continue to Next Question
+                    </Button>
+                  )}
                 </div>
               )}
             </CardContent>
