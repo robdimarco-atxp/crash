@@ -276,7 +276,8 @@ export default function GamePage() {
                     key={player.id}
                     className="px-3 py-2 bg-blue-100 rounded-lg"
                   >
-                    {player.displayName} - {player.score} pts
+                    {player.displayName}
+                    {game.status === "completed" && ` - ${player.score} pts`}
                   </div>
                 ))}
               </div>
