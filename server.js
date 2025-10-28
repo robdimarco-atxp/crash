@@ -30,19 +30,17 @@ app.prepare().then(() => {
   })
 
   io.on("connection", (socket) => {
-    console.log("Client connected:", socket.id)
+    console.log("Socket connected:", socket.id)
 
     // Join a game room
     socket.on("join-game", (gameId) => {
       socket.join(gameId)
-      console.log(`Socket ${socket.id} joined game ${gameId}`)
       io.to(gameId).emit("player-joined", { socketId: socket.id })
     })
 
     // Leave a game room
     socket.on("leave-game", (gameId) => {
       socket.leave(gameId)
-      console.log(`Socket ${socket.id} left game ${gameId}`)
     })
 
     // Game started event
@@ -71,19 +69,16 @@ app.prepare().then(() => {
     // Answer submitted (broadcast to room so everyone knows)
     socket.on("answer-submitted", ({ gameId, playerId, playerName }) => {
       io.to(gameId).emit("player-answered", { playerId, playerName })
-      console.log(`Player ${playerName} submitted answer in game ${gameId}`)
     })
 
     // Start reveal phase
     socket.on("start-reveal", ({ gameId, questionNumber }) => {
       io.to(gameId).emit("reveal-phase-started", { questionNumber })
-      console.log(`Reveal phase started for question ${questionNumber} in game ${gameId}`)
     })
 
     // Show answers during reveal
     socket.on("reveal-answers", ({ gameId, answers, scores }) => {
       io.to(gameId).emit("answers-revealed", { answers, scores })
-      console.log(`Answers revealed in game ${gameId}`)
     })
 
     // Game completed
@@ -93,7 +88,7 @@ app.prepare().then(() => {
     })
 
     socket.on("disconnect", () => {
-      console.log("Client disconnected:", socket.id)
+      console.log("Socket disconnected:", socket.id)
     })
   })
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useSession } from "next-auth/react"
 import { useParams, useRouter } from "next/navigation"
 import { useSocket } from "@/lib/socket"
@@ -41,6 +41,7 @@ export default function GamePage() {
   const [hasAnswered, setHasAnswered] = useState(false)
   const [timeLeft, setTimeLeft] = useState<number | null>(null)
   const [revealedAnswers, setRevealedAnswers] = useState<any>(null)
+  const hasJoinedRoom = useRef(false)
 
   useEffect(() => {
     if (session) {
@@ -49,8 +50,10 @@ export default function GamePage() {
   }, [session])
 
   useEffect(() => {
-    if (socket && game) {
+    if (socket && game && !hasJoinedRoom.current) {
+      console.log(`Joining game room: ${game.id}`)
       socket.emit("join-game", game.id)
+      hasJoinedRoom.current = true
 
       socket.on("game-started", () => {
         fetchGame()
@@ -87,7 +90,9 @@ export default function GamePage() {
       })
 
       return () => {
+        console.log(`Leaving game room: ${game.id}`)
         socket.emit("leave-game", game.id)
+        hasJoinedRoom.current = false
         socket.off("game-started")
         socket.off("player-joined")
         socket.off("question-revealed")
@@ -98,7 +103,7 @@ export default function GamePage() {
         socket.off("game-ended")
       }
     }
-  }, [socket, game])
+  }, [socket, game?.id])
 
   useEffect(() => {
     if (timeLeft !== null && timeLeft > 0) {
