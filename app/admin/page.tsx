@@ -7,10 +7,16 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 
+interface AnswerGroup {
+  canonical: string
+  variants: string[]
+}
+
 interface Question {
   id: string
   question: string
   correctAnswers: string[]
+  answerGroups?: AnswerGroup[]
   category: string | null
   difficulty: string | null
   isActive: boolean
@@ -32,6 +38,10 @@ export default function AdminPage() {
     category: "",
     difficulty: "medium",
   })
+  const [answerGroups, setAnswerGroups] = useState<AnswerGroup[]>([
+    { canonical: "", variants: [""] }
+  ])
+  const [useAnswerGroups, setUseAnswerGroups] = useState(false)
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -59,21 +69,49 @@ export default function AdminPage() {
   const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    const correctAnswersArray = newQuestion.correctAnswers
-      .split(",")
-      .map((a) => a.trim())
-      .filter((a) => a.length > 0)
+    let requestBody: any
+
+    if (useAnswerGroups) {
+      // Filter out empty answer groups
+      const validAnswerGroups = answerGroups
+        .filter(group => group.canonical.trim())
+        .map(group => ({
+          canonical: group.canonical.trim(),
+          variants: group.variants
+            .map(v => v.trim())
+            .filter(v => v.length > 0)
+        }))
+        .filter(group => group.variants.length > 0)
+
+      // Extract all variants as correctAnswers for backwards compatibility
+      const allAnswers = validAnswerGroups.flatMap(g => g.variants)
+
+      requestBody = {
+        question: newQuestion.question,
+        correctAnswers: allAnswers,
+        answerGroups: validAnswerGroups,
+        category: newQuestion.category || null,
+        difficulty: newQuestion.difficulty,
+      }
+    } else {
+      const correctAnswersArray = newQuestion.correctAnswers
+        .split(",")
+        .map((a) => a.trim())
+        .filter((a) => a.length > 0)
+
+      requestBody = {
+        question: newQuestion.question,
+        correctAnswers: correctAnswersArray,
+        category: newQuestion.category || null,
+        difficulty: newQuestion.difficulty,
+      }
+    }
 
     try {
       const response = await fetch("/api/admin/questions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: newQuestion.question,
-          correctAnswers: correctAnswersArray,
-          category: newQuestion.category || null,
-          difficulty: newQuestion.difficulty,
-        }),
+        body: JSON.stringify(requestBody),
       })
 
       if (response.ok) {
@@ -83,6 +121,7 @@ export default function AdminPage() {
           category: "",
           difficulty: "medium",
         })
+        setAnswerGroups([{ canonical: "", variants: [""] }])
         fetchQuestions()
       }
     } catch (error) {
@@ -189,17 +228,106 @@ export default function AdminPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">
-                Correct Answers (comma-separated)
-              </label>
-              <Input
-                value={newQuestion.correctAnswers}
-                onChange={(e) =>
-                  setNewQuestion({ ...newQuestion, correctAnswers: e.target.value })
-                }
-                placeholder="John, Paul, George, Ringo"
-                required
-              />
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-sm font-medium">
+                  {useAnswerGroups ? "Answer Groups (with variants)" : "Correct Answers (comma-separated)"}
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={useAnswerGroups}
+                    onChange={(e) => setUseAnswerGroups(e.target.checked)}
+                    className="rounded"
+                  />
+                  Use answer variants
+                </label>
+              </div>
+
+              {!useAnswerGroups ? (
+                <Input
+                  value={newQuestion.correctAnswers}
+                  onChange={(e) =>
+                    setNewQuestion({ ...newQuestion, correctAnswers: e.target.value })
+                  }
+                  placeholder="John, Paul, George, Ringo"
+                  required
+                />
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    Group similar answers together (e.g., "Erie" with "Lake Erie")
+                  </p>
+                  {answerGroups.map((group, groupIndex) => (
+                    <div key={groupIndex} className="border rounded-lg p-3 space-y-2">
+                      <div>
+                        <label className="text-xs font-medium">Canonical Answer</label>
+                        <Input
+                          value={group.canonical}
+                          onChange={(e) => {
+                            const updated = [...answerGroups]
+                            updated[groupIndex].canonical = e.target.value
+                            setAnswerGroups(updated)
+                          }}
+                          placeholder="Erie"
+                          className="text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-medium">Variants (one per line)</label>
+                        {group.variants.map((variant, variantIndex) => (
+                          <Input
+                            key={variantIndex}
+                            value={variant}
+                            onChange={(e) => {
+                              const updated = [...answerGroups]
+                              updated[groupIndex].variants[variantIndex] = e.target.value
+                              setAnswerGroups(updated)
+                            }}
+                            placeholder="Erie, Lake Erie, etc."
+                            className="text-sm mb-1"
+                          />
+                        ))}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            const updated = [...answerGroups]
+                            updated[groupIndex].variants.push("")
+                            setAnswerGroups(updated)
+                          }}
+                          className="text-xs"
+                        >
+                          + Add variant
+                        </Button>
+                      </div>
+                      {answerGroups.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => {
+                            setAnswerGroups(answerGroups.filter((_, i) => i !== groupIndex))
+                          }}
+                          className="text-xs"
+                        >
+                          Remove group
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setAnswerGroups([...answerGroups, { canonical: "", variants: [""] }])
+                    }}
+                  >
+                    + Add Answer Group
+                  </Button>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -273,7 +401,21 @@ export default function AdminPage() {
                   <div className="flex-1">
                     <h3 className="font-semibold mb-2">{q.question}</h3>
                     <div className="text-sm text-muted-foreground mb-2">
-                      Correct answers: {q.correctAnswers.join(", ")}
+                      {q.answerGroups && q.answerGroups.length > 0 ? (
+                        <div>
+                          <strong>Answer groups:</strong>
+                          <ul className="ml-4 mt-1">
+                            {q.answerGroups.map((group, idx) => (
+                              <li key={idx}>
+                                <span className="font-medium">{group.canonical}</span>
+                                {" "}({group.variants.join(", ")})
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : (
+                        <div>Correct answers: {q.correctAnswers.join(", ")}</div>
+                      )}
                     </div>
                     <div className="flex gap-2 text-xs">
                       {q.category && (

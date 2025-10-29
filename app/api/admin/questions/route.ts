@@ -79,7 +79,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json()
-    const { question, correctAnswers, category, difficulty } = body
+    const { question, correctAnswers, answerGroups, category, difficulty } = body
 
     if (!question || !correctAnswers || correctAnswers.length === 0) {
       return NextResponse.json(
@@ -92,6 +92,7 @@ export async function POST(request: Request) {
       data: {
         question,
         correctAnswers,
+        answerGroups: answerGroups || undefined,
         category,
         difficulty,
         createdBy: session.user.id,
