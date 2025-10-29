@@ -168,14 +168,16 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <div className="text-center">
-              <Button
-                variant="link"
-                onClick={() => router.push("/admin")}
-              >
-                Admin Dashboard
-              </Button>
-            </div>
+            {(session.user as any)?.role === "admin" && (
+              <div className="text-center">
+                <Button
+                  variant="link"
+                  onClick={() => router.push("/admin")}
+                >
+                  Admin Dashboard
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>
