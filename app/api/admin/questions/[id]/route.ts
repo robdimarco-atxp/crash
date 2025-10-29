@@ -71,13 +71,14 @@ export async function PUT(
     }
 
     const body = await request.json()
-    const { question, correctAnswers, category, difficulty, isActive } = body
+    const { question, correctAnswers, answerGroups, category, difficulty, isActive } = body
 
     const updatedQuestion = await prisma.question.update({
       where: { id: params.id },
       data: {
         ...(question && { question }),
         ...(correctAnswers && { correctAnswers }),
+        ...(answerGroups !== undefined && { answerGroups: answerGroups || null }),
         ...(category !== undefined && { category }),
         ...(difficulty !== undefined && { difficulty }),
         ...(isActive !== undefined && { isActive }),

@@ -43,6 +43,17 @@ export default function AdminPage() {
   ])
   const [useAnswerGroups, setUseAnswerGroups] = useState(false)
 
+  // Edit state
+  const [editingQuestion, setEditingQuestion] = useState<Question | null>(null)
+  const [editForm, setEditForm] = useState({
+    question: "",
+    correctAnswers: "",
+    category: "",
+    difficulty: "medium",
+  })
+  const [editAnswerGroups, setEditAnswerGroups] = useState<AnswerGroup[]>([])
+  const [editUseAnswerGroups, setEditUseAnswerGroups] = useState(false)
+
   useEffect(() => {
     if (status === "unauthenticated") {
       router.push("/")
@@ -191,6 +202,92 @@ export default function AdminPage() {
     } catch (error) {
       console.error("Error restoring question:", error)
     }
+  }
+
+  const handleEditQuestion = (question: Question) => {
+    setEditingQuestion(question)
+    setEditForm({
+      question: question.question,
+      correctAnswers: question.correctAnswers.join(", "),
+      category: question.category || "",
+      difficulty: question.difficulty || "medium",
+    })
+
+    if (question.answerGroups && question.answerGroups.length > 0) {
+      setEditAnswerGroups(question.answerGroups)
+      setEditUseAnswerGroups(true)
+    } else {
+      setEditAnswerGroups([{ canonical: "", variants: [""] }])
+      setEditUseAnswerGroups(false)
+    }
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editingQuestion) return
+
+    let requestBody: any
+
+    if (editUseAnswerGroups) {
+      const validAnswerGroups = editAnswerGroups
+        .filter(group => group.canonical.trim())
+        .map(group => ({
+          canonical: group.canonical.trim(),
+          variants: group.variants
+            .map(v => v.trim())
+            .filter(v => v.length > 0)
+        }))
+        .filter(group => group.variants.length > 0)
+
+      const allAnswers = validAnswerGroups.flatMap(g => g.variants)
+
+      requestBody = {
+        question: editForm.question,
+        correctAnswers: allAnswers,
+        answerGroups: validAnswerGroups,
+        category: editForm.category || null,
+        difficulty: editForm.difficulty,
+      }
+    } else {
+      const correctAnswersArray = editForm.correctAnswers
+        .split(",")
+        .map((a) => a.trim())
+        .filter((a) => a.length > 0)
+
+      requestBody = {
+        question: editForm.question,
+        correctAnswers: correctAnswersArray,
+        answerGroups: null,
+        category: editForm.category || null,
+        difficulty: editForm.difficulty,
+      }
+    }
+
+    try {
+      const response = await fetch(`/api/admin/questions/${editingQuestion.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+      })
+
+      if (response.ok) {
+        setEditingQuestion(null)
+        fetchQuestions()
+      }
+    } catch (error) {
+      console.error("Error updating question:", error)
+    }
+  }
+
+  const handleCancelEdit = () => {
+    setEditingQuestion(null)
+    setEditForm({
+      question: "",
+      correctAnswers: "",
+      category: "",
+      difficulty: "medium",
+    })
+    setEditAnswerGroups([{ canonical: "", variants: [""] }])
+    setEditUseAnswerGroups(false)
   }
 
   if (status === "loading" || loading) {
@@ -373,6 +470,166 @@ export default function AdminPage() {
         </CardContent>
       </Card>
 
+      {editingQuestion && (
+        <Card className="mb-8 border-blue-500">
+          <CardHeader>
+            <div className="flex justify-between items-center">
+              <CardTitle>Edit Question</CardTitle>
+              <Button variant="ghost" size="sm" onClick={handleCancelEdit}>
+                Cancel
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">Question</label>
+                <Input
+                  value={editForm.question}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, question: e.target.value })
+                  }
+                  required
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-sm font-medium">
+                    {editUseAnswerGroups ? "Answer Groups (with variants)" : "Correct Answers (comma-separated)"}
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={editUseAnswerGroups}
+                      onChange={(e) => setEditUseAnswerGroups(e.target.checked)}
+                      className="rounded"
+                    />
+                    Use answer variants
+                  </label>
+                </div>
+
+                {!editUseAnswerGroups ? (
+                  <Input
+                    value={editForm.correctAnswers}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, correctAnswers: e.target.value })
+                    }
+                    required
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    {editAnswerGroups.map((group, groupIndex) => (
+                      <div key={groupIndex} className="border rounded-lg p-3 space-y-2">
+                        <div>
+                          <label className="text-xs font-medium">Canonical Answer</label>
+                          <Input
+                            value={group.canonical}
+                            onChange={(e) => {
+                              const updated = [...editAnswerGroups]
+                              updated[groupIndex].canonical = e.target.value
+                              setEditAnswerGroups(updated)
+                            }}
+                            className="text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium">Variants</label>
+                          {group.variants.map((variant, variantIndex) => (
+                            <Input
+                              key={variantIndex}
+                              value={variant}
+                              onChange={(e) => {
+                                const updated = [...editAnswerGroups]
+                                updated[groupIndex].variants[variantIndex] = e.target.value
+                                setEditAnswerGroups(updated)
+                              }}
+                              className="text-sm mb-1"
+                            />
+                          ))}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              const updated = [...editAnswerGroups]
+                              updated[groupIndex].variants.push("")
+                              setEditAnswerGroups(updated)
+                            }}
+                            className="text-xs"
+                          >
+                            + Add variant
+                          </Button>
+                        </div>
+                        {editAnswerGroups.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => {
+                              setEditAnswerGroups(editAnswerGroups.filter((_, i) => i !== groupIndex))
+                            }}
+                            className="text-xs"
+                          >
+                            Remove group
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditAnswerGroups([...editAnswerGroups, { canonical: "", variants: [""] }])
+                      }}
+                    >
+                      + Add Answer Group
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-2">Category</label>
+                  <Input
+                    value={editForm.category}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, category: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium mb-2">Difficulty</label>
+                  <select
+                    className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={editForm.difficulty}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, difficulty: e.target.value })
+                    }
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <Button onClick={handleSaveEdit} className="flex-1">
+                  Save Changes
+                </Button>
+                <Button variant="outline" onClick={handleCancelEdit}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <div className="flex justify-between items-center">
@@ -439,23 +696,32 @@ export default function AdminPage() {
                       </span>
                     </div>
                   </div>
-                  {q.isActive ? (
+                  <div className="flex gap-2">
                     <Button
-                      variant="destructive"
+                      variant="outline"
                       size="sm"
-                      onClick={() => handleDeleteQuestion(q.id)}
+                      onClick={() => handleEditQuestion(q)}
                     >
-                      Delete
+                      Edit
                     </Button>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleRestoreQuestion(q.id)}
-                    >
-                      Restore
-                    </Button>
-                  )}
+                    {q.isActive ? (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => handleDeleteQuestion(q.id)}
+                      >
+                        Delete
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleRestoreQuestion(q.id)}
+                      >
+                        Restore
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
