@@ -58,9 +58,31 @@ Return a JSON object with a "questions" array in this format:
 {
   "questions": [
     {
-      "question": "Name one of the Beatles",
-      "correctAnswers": ["John", "Paul", "George", "Ringo"],
-      "category": "Music",
+      "question": "Name one of the Great Lakes",
+      "correctAnswers": ["Superior", "Michigan", "Huron", "Erie", "Ontario", "Lake Superior", "Lake Michigan", "Lake Huron", "Lake Erie", "Lake Ontario"],
+      "answerGroups": [
+        {
+          "canonical": "Superior",
+          "variants": ["Superior", "Lake Superior"]
+        },
+        {
+          "canonical": "Michigan",
+          "variants": ["Michigan", "Lake Michigan"]
+        },
+        {
+          "canonical": "Huron",
+          "variants": ["Huron", "Lake Huron"]
+        },
+        {
+          "canonical": "Erie",
+          "variants": ["Erie", "Lake Erie"]
+        },
+        {
+          "canonical": "Ontario",
+          "variants": ["Ontario", "Lake Ontario"]
+        }
+      ],
+      "category": "Geography",
       "difficulty": "easy"
     }
   ]
@@ -68,6 +90,8 @@ Return a JSON object with a "questions" array in this format:
 
 Requirements:
 - Each question should have 3-6 correct answers
+- Include answerGroups to group similar answer variants (e.g., "Erie" and "Lake Erie" should be the same answer)
+- For each answer, provide common variants (with/without prefixes like "Lake", "Mount", "The", etc.)
 - Questions should be clear and unambiguous
 - Correct answers should be commonly known
 - Answers should be single words or short phrases`

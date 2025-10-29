@@ -338,7 +338,31 @@ export default function AdminPage() {
                   <input
                     type="checkbox"
                     checked={useAnswerGroups}
-                    onChange={(e) => setUseAnswerGroups(e.target.checked)}
+                    onChange={(e) => {
+                      const newValue = e.target.checked
+                      if (newValue) {
+                        // Converting FROM simple TO answer variants
+                        const answers = newQuestion.correctAnswers
+                          .split(",")
+                          .map((a) => a.trim())
+                          .filter((a) => a.length > 0)
+
+                        if (answers.length > 0) {
+                          const groups = answers.map(answer => ({
+                            canonical: answer,
+                            variants: [answer]
+                          }))
+                          setAnswerGroups(groups)
+                        }
+                      } else {
+                        // Converting FROM answer variants TO simple
+                        const allVariants = answerGroups
+                          .flatMap(g => g.variants)
+                          .filter(v => v.trim().length > 0)
+                        setNewQuestion({ ...newQuestion, correctAnswers: allVariants.join(", ") })
+                      }
+                      setUseAnswerGroups(newValue)
+                    }}
                     className="rounded"
                   />
                   Use answer variants
@@ -537,7 +561,31 @@ export default function AdminPage() {
                     <input
                       type="checkbox"
                       checked={editUseAnswerGroups}
-                      onChange={(e) => setEditUseAnswerGroups(e.target.checked)}
+                      onChange={(e) => {
+                        const newValue = e.target.checked
+                        if (newValue) {
+                          // Converting FROM simple TO answer variants
+                          const answers = editForm.correctAnswers
+                            .split(",")
+                            .map((a) => a.trim())
+                            .filter((a) => a.length > 0)
+
+                          if (answers.length > 0) {
+                            const groups = answers.map(answer => ({
+                              canonical: answer,
+                              variants: [answer]
+                            }))
+                            setEditAnswerGroups(groups)
+                          }
+                        } else {
+                          // Converting FROM answer variants TO simple
+                          const allVariants = editAnswerGroups
+                            .flatMap(g => g.variants)
+                            .filter(v => v.trim().length > 0)
+                          setEditForm({ ...editForm, correctAnswers: allVariants.join(", ") })
+                        }
+                        setEditUseAnswerGroups(newValue)
+                      }}
                       className="rounded"
                     />
                     Use answer variants
