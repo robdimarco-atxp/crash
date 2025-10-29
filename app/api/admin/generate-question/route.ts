@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json()
-    const { category, difficulty, count = 5 } = body
+    const { category, difficulty, count = 5, customPrompt } = body
 
     const prompt = `You are a trivia question generator. Return only valid JSON, no markdown formatting or explanations.
 
@@ -52,6 +52,7 @@ Generate ${count} trivia questions for a game where players need to name common 
 
 ${category ? `Category: ${category}` : ""}
 ${difficulty ? `Difficulty: ${difficulty}` : ""}
+${customPrompt ? `Additional context: ${customPrompt}` : ""}
 
 Return a JSON object with a "questions" array in this format:
 {

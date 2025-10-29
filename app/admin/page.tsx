@@ -43,6 +43,10 @@ export default function AdminPage() {
   ])
   const [useAnswerGroups, setUseAnswerGroups] = useState(false)
 
+  // AI generation state
+  const [aiPrompt, setAiPrompt] = useState("")
+  const [aiCount, setAiCount] = useState(5)
+
   // Edit state
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null)
   const [editForm, setEditForm] = useState({
@@ -149,7 +153,8 @@ export default function AdminPage() {
         body: JSON.stringify({
           category: newQuestion.category || undefined,
           difficulty: newQuestion.difficulty,
-          count: 5,
+          count: aiCount,
+          customPrompt: aiPrompt || undefined,
         }),
       })
 
@@ -452,6 +457,36 @@ export default function AdminPage() {
                   <option value="medium">Medium</option>
                   <option value="hard">Hard</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="border-t pt-4 space-y-4">
+              <h3 className="text-sm font-semibold">AI Generation Options</h3>
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  Custom Prompt (optional)
+                </label>
+                <Input
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder="e.g., Questions about famous inventors, or questions about US geography"
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Provide additional context or specific requirements for the AI
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  Number of Questions
+                </label>
+                <Input
+                  type="number"
+                  min="1"
+                  max="10"
+                  value={aiCount}
+                  onChange={(e) => setAiCount(parseInt(e.target.value) || 5)}
+                />
               </div>
             </div>
 
