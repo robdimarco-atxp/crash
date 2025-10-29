@@ -91,7 +91,8 @@ export async function POST(
 
     const scores = calculateQuestionScores(
       allAnswers,
-      currentGameQuestion.question.correctAnswers
+      currentGameQuestion.question.correctAnswers,
+      currentGameQuestion.question.answerGroups as any
     )
 
     // Update player answers with calculated points

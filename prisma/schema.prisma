@@ -60,7 +60,8 @@ model VerificationToken {
 model Question {
   id              String   @id @default(cuid())
   question        String   @db.Text
-  correctAnswers  String[] // Array of correct answers
+  correctAnswers  String[] // Array of correct answers (kept for backwards compatibility)
+  answerGroups    Json?    // Array of {canonical: string, variants: string[]} objects
   category        String?
   difficulty      String?  // easy, medium, hard
   createdBy       String?
